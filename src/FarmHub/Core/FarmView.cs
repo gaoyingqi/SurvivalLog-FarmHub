@@ -99,10 +99,8 @@ public static class FarmView
         {
             if (!world.Catalog.Kinds.TryGetValue(pot.KindId, out var kind)) continue;
 
-            var preset = book.PresetFor(world.SaveKey, pot);
-
-            if (FarmRun.CanPlant(pot)) plant[pot.Id] = preset == null ? null : Picks.Seed(pot, kind, preset, world, reserved);
-            else if (FarmRun.CanFertilize(pot)) fertilize[pot.Id] = preset == null ? 0 : Picks.Fertilizer(pot.PlantId, kind.Capacity, preset, world, reserved);
+            if (FarmRun.CanPlant(pot)) plant[pot.Id] = Picks.ForPlanting(pot, kind, book, world, reserved);
+            else if (FarmRun.CanFertilize(pot)) fertilize[pot.Id] = Picks.ForFertilizing(pot, kind, book, world, reserved);
         }
 
         return new FarmPlan(plant, fertilize);
@@ -159,6 +157,14 @@ public static class FarmView
         json.WriteString("preset", preset?.Id ?? "");
         json.WriteString("from", from);
 
+        var pick = book.PickFor(world.SaveKey, pot.Id);
+
+        json.WriteNumber("ownSeed", pick?.SeedId ?? 0);
+        json.WriteNumber("ownFert", pick?.FertId ?? 0);
+        json.WriteStartArray("unsuitable");
+        foreach (var plantId in pot.Unsuitable.OrderBy(id => id)) json.WriteNumberValue(plantId);
+        json.WriteEndArray();
+
         if (plan.Plant.TryGetValue(pot.Id, out var choice))
         {
             json.WriteBoolean("canPlant", true);
@@ -183,9 +189,10 @@ public static class FarmView
         json.WriteEndObject();
     }
 
-    /// <summary>The preset a pot follows and where it comes from: the preset set for that pot, its room, its floor, or everywhere.</summary>
+    /// <summary>盆跟着哪份命名预设、从哪来：自己的 pick、单盆覆盖、房间、楼层，或全部。有 pick 时 preset 仍是房间/楼层/全部，不读 OverrideFor。</summary>
     private static (FarmPreset? Preset, string From) PresetOf(PresetBook book, string? saveKey, Pot pot)
     {
+        if (book.PickFor(saveKey, pot.Id) != null) return (RoomPreset(book, pot), "pick");
         if (book.Find(book.OverrideFor(saveKey, pot.Id)) is { } own) return (own, "pot");
 
         foreach (var (use, from) in new[] { (PresetBook.AreaUse(pot.Area), "room"), (PresetBook.FloorUse(pot.Floor), "floor"), (PresetBook.AllUse, "all") })
@@ -195,6 +202,12 @@ public static class FarmView
 
         return (null, "");
     }
+
+    /// <summary>房间 → 楼层 → 全部的命名预设，忽略单盆覆盖。</summary>
+    private static FarmPreset? RoomPreset(PresetBook book, Pot pot) =>
+        book.Find(book.Uses.TryGetValue(PresetBook.AreaUse(pot.Area), out var room) ? room : null)
+        ?? book.Find(book.Uses.TryGetValue(PresetBook.FloorUse(pot.Floor), out var floor) ? floor : null)
+        ?? book.Find(book.Uses.TryGetValue(PresetBook.AllUse, out var all) ? all : null);
 
     /// <summary>The rooms that hold pots, with their floor, for the preset editor's "used for" choices.</summary>
     private static void WriteRooms(Utf8JsonWriter json, FarmWorld world, IReadOnlyList<Pot> pots)

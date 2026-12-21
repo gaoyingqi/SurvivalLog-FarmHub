@@ -64,8 +64,7 @@ public static class HudView
     }
 
     /// <summary>
-    /// The seed each ripe pot would be replanted with from its preset, after the empty pots have claimed theirs, so a
-    /// row never promises seed another pot takes first.
+    /// 每个成熟盆补种时会用的种子：空盆先占库存，成熟盆再按 ForPlanting 算（有 pick 就用 pick，不检查 CanPlant），避免两盆同时承诺最后一粒。
     /// </summary>
     public static IReadOnlyDictionary<long, int> Replants(FarmWorld world, PresetBook book, FarmPlan plan, IEnumerable<Pot> pots)
     {
@@ -77,11 +76,9 @@ public static class HudView
 
         foreach (var pot in pots.Where(pot => pot.State == PotState.Ripe).OrderBy(pot => pot.Floor == world.PlayerFloor ? 0 : 1).ThenBy(pot => pot.Floor).ThenBy(pot => pot.Id))
         {
-            var preset = book.PresetFor(world.SaveKey, pot);
+            if (!world.Catalog.Kinds.TryGetValue(pot.KindId, out var kind)) continue;
 
-            if (preset == null || !world.Catalog.Kinds.TryGetValue(pot.KindId, out var kind)) continue;
-
-            if (Picks.Seed(pot, kind, preset, world, reserved) is { } choice) seeds[pot.Id] = choice.SeedItemId;
+            if (Picks.ForPlanting(pot, kind, book, world, reserved) is { } choice) seeds[pot.Id] = choice.SeedItemId;
         }
 
         return seeds;

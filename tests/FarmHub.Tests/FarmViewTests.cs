@@ -80,6 +80,25 @@ public class FarmViewTests
         Assert.Equal(("p1", "pot"), (Pot(view, 3).GetProperty("preset").GetString(), Pot(view, 3).GetProperty("from").GetString()));
     }
 
+    [Fact]
+    public void A_picked_pot_names_its_seed_and_keeps_the_room_preset_id()
+    {
+        var book = WheatBook().SetPick("slot-1", 1, new PotPick(TomatoSeed, Super));
+        var game = new FakeGame { Stock = { [TomatoSeed] = 2, [WheatSeed] = 9, [Super] = 4 }, Pots = { P(1, unsuitable: Tomato), P(2) } };
+        var one = Pot(View(game, book), 1);
+        var two = Pot(View(game, book), 2);
+
+        Assert.Equal("pick", one.GetProperty("from").GetString());
+        Assert.Equal("p1", one.GetProperty("preset").GetString());
+        Assert.Equal(TomatoSeed, one.GetProperty("ownSeed").GetInt32());
+        Assert.Equal(Super, one.GetProperty("ownFert").GetInt32());
+        Assert.Equal(Tomato, one.GetProperty("unsuitable")[0].GetInt32());
+        Assert.False(one.TryGetProperty("next", out _));
+        Assert.Equal(0, two.GetProperty("ownSeed").GetInt32());
+        Assert.Equal("all", two.GetProperty("from").GetString());
+        Assert.Equal(WheatSeed, two.GetProperty("next").GetProperty("seed").GetInt32());
+    }
+
     // Small pots hold Wheat, the seed the preset picks now, but the player chose it, so only the empty tiers say they
     // use the pot-size seeds. The robot names its floor's preset so the page can list those seeds.
     [Fact]

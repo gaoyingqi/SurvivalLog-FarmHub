@@ -141,4 +141,21 @@ public class PresetBookTests
         Assert.Null(edit.Book);
         Assert.Equal(Texts.NoSave.En, edit.Message);
     }
+
+    [Fact]
+    public void Setting_a_pot_pick_needs_a_saved_game_and_names_the_crop()
+    {
+        var none = BookEdits.SetPick(Book(A), null, new PageCommand.PickPot(1, WheatSeed, Super), isChinese: false, "Wheat", "Super Fertilizer");
+        var saved = BookEdits.SetPick(Book(A), "slot-1", new PageCommand.PickPot(1, WheatSeed, Super), isChinese: false, "Wheat", "Super Fertilizer");
+        var noFert = BookEdits.SetPick(Book(A), "slot-1", new PageCommand.PickPot(1, WheatSeed, 0), isChinese: false, "Wheat", null);
+        var reset = BookEdits.SetPick(saved.Book!, "slot-1", new PageCommand.PickPot(1, 0, 0), isChinese: false, null, null);
+
+        Assert.Null(none.Book);
+        Assert.Equal(Texts.NoSave.En, none.Message);
+        Assert.Equal(new PotPick(WheatSeed, Super), saved.Book!.PickFor("slot-1", 1));
+        Assert.Equal("This pot will plant Wheat with Super Fertilizer.", saved.Message);
+        Assert.Equal("This pot will plant Wheat with no fertilizer.", noFert.Message);
+        Assert.Null(reset.Book!.PickFor("slot-1", 1));
+        Assert.Equal(Texts.AssignedDefault.Say(false, 1), reset.Message);
+    }
 }

@@ -40,6 +40,9 @@ public abstract record PageCommand
     /// <summary>An empty preset id puts the pots back on their room's or floor's preset.</summary>
     public sealed record Assign(string PresetId, IReadOnlyList<long> PotIds) : PageCommand;
 
+    /// <summary>给一个种植盆记下种子和肥料。SeedId 为 0 表示改回房间或楼层预设。</summary>
+    public sealed record PickPot(long PotId, int SeedId, int FertId) : PageCommand;
+
     public sealed record SavePreset(string Json) : PageCommand;
 
     public sealed record DeletePreset(string PresetId) : PageCommand;
@@ -83,6 +86,8 @@ public abstract record PageCommand
             ("tend", 2) when TryId(parts[1], out var id) => new Tend(id),
             ("tendall", 1) => new TendAll(),
             ("assign", 3) when TryIds(parts[2], out var ids) => new Assign(parts[1], ids),
+            ("potpick", 4) when TryId(parts[1], out var potId) && TryCount(parts[2], out var seedId) && TryCount(parts[3], out var fertId)
+                => new PickPot(potId, seedId, fertId),
             ("deletepreset", 2) when parts[1].Length > 0 => new DeletePreset(parts[1]),
             ("rotwarn", 2) when int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var hours) && hours is >= 1 and <= 96 => new RotWarn(hours),
             ("robots", 2) when parts[1] is "0" or "1" => new Robots(parts[1] == "1"),

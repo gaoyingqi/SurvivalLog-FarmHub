@@ -21,6 +21,8 @@ public class PageCommandTests
         Assert.Null(Parse("frompresets|yes"));
         Assert.Equal(new PageCommand.RobotTier(7, 2, 200, 0), Parse("robottier|7|2|200|0"));
         Assert.Equal(new PageCommand.DeletePreset("p2"), Parse("deletepreset|p2"));
+        Assert.Equal(new PageCommand.PickPot(5, 200, 301), Parse("potpick|5|200|301"));
+        Assert.Equal(new PageCommand.PickPot(-3, 0, 0), Parse("potpick|-3|0|0"));
     }
 
     [Fact]
@@ -55,6 +57,9 @@ public class PageCommandTests
     [InlineData("robottier|7|0|-1|0")]
     [InlineData("deletepreset|")]
     [InlineData("tendall|now")]
+    [InlineData("potpick|5|200")]
+    [InlineData("potpick|x|200|0")]
+    [InlineData("potpick|5|-1|0")]
     public void A_malformed_message_is_ignored(string body)
     {
         Assert.Null(Parse(body));

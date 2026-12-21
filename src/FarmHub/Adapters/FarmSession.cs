@@ -263,6 +263,11 @@ internal sealed class FarmSession
             case PageCommand.Assign assign:
                 Keep(BookEdits.Assign(Book(), SaveSlot.CurrentKey(), assign, IsChinese));
                 break;
+            case PageCommand.PickPot pick:
+                Keep(BookEdits.SetPick(Book(), SaveSlot.CurrentKey(), pick, IsChinese,
+                    _lastWorld?.Catalog.CropOf(pick.SeedId)?.Name,
+                    pick.FertId == 0 ? null : _lastWorld?.Catalog.ItemName(pick.FertId)));
+                break;
             case PageCommand.SavePreset save:
                 Keep(BookEdits.SavePreset(Book(), save.Json, IsChinese));
                 break;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.18
+
+- Made for Survival Log 1.2.24510. Needs Exiled's Toolkit 0.38.0 or newer.
+- A pot's detail can pick one seed and one fertilizer for that pot alone. Harvest replants it. Light or heat that cannot grow the crop leaves the pot empty.
+
 ## 0.5.17
 
 - Made for Survival Log 1.2.24510. Needs Exiled's Toolkit 0.38.0 or newer.

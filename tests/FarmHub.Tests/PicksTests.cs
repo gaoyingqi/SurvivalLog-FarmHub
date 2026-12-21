@@ -168,4 +168,58 @@ public class PicksTests
         Assert.Equal(TomatoSeed, pickNoted[(7, 0)]);
         Assert.Empty(otherNoted);
     }
+
+    private static PresetBook WheatBook() => Book(Preset("p1", new() { [2] = new[] { Step(WheatSeed) } }, ferts: new[] { Basic }));
+
+    [Fact]
+    public void A_pot_pick_plants_its_seed_and_skips_the_preset()
+    {
+        var book = WheatBook().SetPick("slot-1", 1, new PotPick(TomatoSeed, Super));
+        var world = World((TomatoSeed, 2), (WheatSeed, 9), (Super, 9), (Basic, 9));
+        var reserved = new Dictionary<int, int>();
+
+        Assert.Equal(new PlantChoice(TomatoSeed, Tomato, 1, Super), Picks.ForPlanting(P(1), SmallPot, book, world, reserved));
+    }
+
+    [Fact]
+    public void A_pot_pick_is_not_planted_when_the_seed_cannot()
+    {
+        var book = WheatBook().SetPick("slot-1", 1, new PotPick(MelonSeed, 0));
+        var world = World((MelonSeed, 9), (WheatSeed, 9));
+
+        Assert.Null(Picks.ForPlanting(P(1), SmallPot, book, world, new Dictionary<int, int>()));
+        Assert.Null(Picks.ForPlanting(P(1, unsuitable: Tomato), SmallPot, book.SetPick("slot-1", 1, new PotPick(TomatoSeed, 0)), World((TomatoSeed, 2), (WheatSeed, 9)), new Dictionary<int, int>()));
+        Assert.Null(Picks.ForPlanting(P(1), SmallPot, book.SetPick("slot-1", 1, new PotPick(TomatoSeed, 0)), World((TomatoSeed, 0), (WheatSeed, 9)), new Dictionary<int, int>()));
+    }
+
+    [Fact]
+    public void A_pot_pick_still_plants_when_its_fertilizer_is_out()
+    {
+        var book = WheatBook().SetPick("slot-1", 1, new PotPick(WheatSeed, Super));
+        var choice = Picks.ForPlanting(P(1), SmallPot, book, World((WheatSeed, 2)), new Dictionary<int, int>());
+
+        Assert.Equal(new PlantChoice(WheatSeed, Wheat, 2, 0), choice);
+    }
+
+    [Fact]
+    public void Fertilizing_a_picked_pot_uses_only_its_fertilizer()
+    {
+        var book = WheatBook().SetPick("slot-1", 1, new PotPick(WheatSeed, Super));
+        var growing = P(1, state: PotState.Growing, plant: Wheat);
+        var reserved = new Dictionary<int, int>();
+
+        Assert.Equal(Super, Picks.ForFertilizing(growing, SmallPot, book, World((Super, 2), (Basic, 9)), reserved));
+        Assert.Equal(0, Picks.ForFertilizing(growing, SmallPot, book.SetPick("slot-1", 1, new PotPick(WheatSeed, 0)), World((Basic, 9)), new Dictionary<int, int>()));
+        Assert.Equal(0, Picks.ForFertilizing(growing, SmallPot, book, World((Super, 0), (Basic, 9)), new Dictionary<int, int>()));
+    }
+
+    [Fact]
+    public void Without_a_pick_the_named_preset_is_used()
+    {
+        var book = WheatBook();
+        var world = World((WheatSeed, 2), (Basic, 2));
+
+        Assert.Equal(WheatSeed, Picks.ForPlanting(P(1), SmallPot, book, world, new Dictionary<int, int>())?.SeedItemId);
+        Assert.Equal(Basic, Picks.ForFertilizing(P(1, state: PotState.Growing, plant: Wheat), SmallPot, book, world, new Dictionary<int, int>()));
+    }
 }

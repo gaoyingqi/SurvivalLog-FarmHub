@@ -15,6 +15,65 @@ public sealed record TierSwitch(long RobotId, int Tier, int SeedId, int FertId);
 /// </summary>
 public static class Picks
 {
+    /// <summary>这个盆下次种什么：有自己的选择就用它，否则用命名预设。</summary>
+    public static PlantChoice? ForPlanting(Pot pot, PotKind kind, PresetBook book, FarmWorld world, IDictionary<int, int> reserved)
+    {
+        if (book.PickFor(world.SaveKey, pot.Id) is { } pick) return FromPick(pot, kind, pick, world, reserved);
+
+        var preset = book.PresetFor(world.SaveKey, pot);
+
+        return preset == null ? null : Seed(pot, kind, preset, world, reserved);
+    }
+
+    /// <summary>生长中的盆追哪瓶肥：有自己的选择就只用那瓶，否则用命名预设。</summary>
+    public static int ForFertilizing(Pot pot, PotKind kind, PresetBook book, FarmWorld world, IDictionary<int, int> reserved)
+    {
+        if (book.PickFor(world.SaveKey, pot.Id) is { } pick)
+        {
+            if (pick.FertId == 0) return 0;
+
+            var available = Available(world, reserved, pick.FertId);
+
+            if (available <= 0) return 0;
+
+            Reserve(reserved, pick.FertId, System.Math.Min(kind.Capacity, available));
+
+            return pick.FertId;
+        }
+
+        var preset = book.PresetFor(world.SaveKey, pot);
+
+        return preset == null ? 0 : Fertilizer(pot.PlantId, kind.Capacity, preset, world, reserved);
+    }
+
+    private static PlantChoice? FromPick(Pot pot, PotKind kind, PotPick pick, FarmWorld world, IDictionary<int, int> reserved)
+    {
+        var crop = world.Catalog.CropOf(pick.SeedId);
+
+        if (crop == null || !Fits(crop, kind.Capacity) || pot.Unsuitable.Contains(crop.PlantId)) return null;
+
+        var count = kind.Capacity / crop.Size;
+
+        if (Available(world, reserved, pick.SeedId) < count) return null;
+
+        var fertId = 0;
+
+        if (pick.FertId != 0)
+        {
+            var available = Available(world, reserved, pick.FertId);
+
+            if (available > 0)
+            {
+                fertId = pick.FertId;
+                Reserve(reserved, pick.FertId, System.Math.Min(kind.Capacity, available));
+            }
+        }
+
+        Reserve(reserved, pick.SeedId, count);
+
+        return new PlantChoice(pick.SeedId, crop.PlantId, count, fertId);
+    }
+
     /// <summary>
     /// The first seed in the pot size's order that fits the pot, can grow there (when the preset skips unsuitable crops)
     /// and still leaves its keep-at-least after filling the pot; null when none does.

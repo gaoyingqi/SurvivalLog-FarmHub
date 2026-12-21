@@ -407,12 +407,12 @@ internal sealed class FarmSession
             }
 
             _sowTries.Remove(potId);
-            _log($"replant {potId} from its preset after {tries} tries: {outcome}");
+            _log($"replant {potId} after {tries} tries: {outcome}");
             Say(FarmMessages.Describe(outcome, IsChinese));
         }
     }
 
-    /// <summary>Tend Garden's replant walk skips the game's plant screen only for a pot its preset has a seed for.</summary>
+    /// <summary>照料花园补种时，只有这个盆按种植查找能种才跳过游戏的种植界面。</summary>
     private bool CanSow(long potId)
     {
         var world = _lastWorld;
@@ -428,9 +428,7 @@ internal sealed class FarmSession
 
         if (world == null || pot == null || !world.Catalog.Kinds.TryGetValue(pot.KindId, out var kind)) return false;
 
-        var preset = Book().PresetFor(world.SaveKey, pot);
-
-        return preset != null && Picks.Seed(pot, kind, preset, world, new Dictionary<int, int>()) != null;
+        return Picks.ForPlanting(pot, kind, Book(), world, new Dictionary<int, int>()) != null;
     }
 
     private void SendBadge(int count)

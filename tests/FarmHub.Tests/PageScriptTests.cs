@@ -35,9 +35,6 @@ public class PageScriptTests
 
     private static void ShowTab(PageScript page, string tab) => page.Click($"panelButton('tab','{tab}')");
 
-    private static bool SameAssign(PageCommand command, string presetId, params long[] potIds) =>
-        command is PageCommand.Assign assign && assign.PresetId == presetId && assign.PotIds.SequenceEqual(potIds);
-
     private const string Rows = "panel().querySelectorAll('[data-act]').filter(function (n) { return n.getAttribute('data-act') === 'pick'; })";
 
     [Fact]
@@ -237,18 +234,47 @@ public class PageScriptTests
     }
 
     [Fact]
-    public void A_pot_takes_a_preset_of_its_own_from_its_detail()
+    public void A_pot_takes_a_seed_of_its_own_from_its_detail()
     {
         var page = Opened();
 
         page.Click("panelButton('pick','1')");
-        page.Click("panelButton('assign','p2|1')");
+        page.Click("panelButton('potseed','200')");
 
-        Assert.True(SameAssign(page.Sent.Single(), "p2", 1));
+        Assert.Equal(new PageCommand[] { new PageCommand.PickPot(1, WheatSeed, 0) }, page.Sent);
     }
 
     [Fact]
-    public void In_a_game_never_saved_presets_cannot_be_picked_per_pot()
+    public void A_picked_pot_can_set_fertilizer_and_return_to_the_room_preset()
+    {
+        var game = Home();
+        var book = TwoPresets().SetPick("slot-1", 1, new PotPick(WheatSeed, 0));
+        var page = Opened(game, book);
+
+        page.Click("panelButton('pick','1')");
+
+        Assert.True(page.Is("panelButton('potfert','300')"));
+        Assert.False(page.Is("panelButton('assign','p2|1')"));
+
+        page.Click("panelButton('potfert','300')");
+        page.Click("panelButton('potclear')");
+
+        Assert.Equal(new PageCommand[] { new PageCommand.PickPot(1, WheatSeed, Basic), new PageCommand.PickPot(1, 0, 0) }, page.Sent);
+    }
+
+    [Fact]
+    public void Following_the_room_preset_hides_the_fertilizer_chips()
+    {
+        var page = Opened();
+
+        page.Click("panelButton('pick','1')");
+
+        Assert.True(page.Is("!panelButton('potfert','300')"));
+        Assert.True(page.Is("panelButton('potclear').disabled === false"));
+    }
+
+    [Fact]
+    public void In_a_game_never_saved_a_pot_seed_cannot_be_picked()
     {
         var game = Home();
         game.SaveKey = null;
@@ -256,9 +282,9 @@ public class PageScriptTests
         var page = Opened(game);
 
         page.Click("panelButton('pick','1')");
-        page.Click("panelButton('assign','p2|1')");
+        page.Click("panelButton('potseed','200')");
 
-        Assert.True(page.Is("panelButton('assign','p2|1').disabled"));
+        Assert.True(page.Is("panelButton('potseed','200').disabled"));
         Assert.Empty(page.Sent);
     }
 

@@ -26,7 +26,7 @@
   var STATE_WORD = { empty: 'stEmpty', growing: 'stGrowing', ripe: 'stRipe', withered: 'stWithered', poor: 'stPoor' };
   var PROBLEM_WORD = { pests: 'pPests', weeds: 'pWeeds', dry: 'pDry', dark: 'pDark', bright: 'pBright', cold: 'pCold', feed: 'pFeed' };
   var CHORE_WORD = { harvest: 'tHarvest', clear: 'tClear', uproot: 'tUproot', pests: 'tPests', weeds: 'tWeeds', water: 'tWater', changeWater: 'tChangeWater' };
-  var FROM_WORD = { pot: 'fromPot', room: 'fromRoom', floor: 'fromFloor', all: 'fromAll' };
+  var FROM_WORD = { pot: 'fromPot', pick: 'fromPot', room: 'fromRoom', floor: 'fromFloor', all: 'fromAll' };
   var SIZE_WORD = { 1: 'szSmall', 2: 'szMedium', 4: 'szLarge' };
   var SIZE_SHORT = { 1: 'szS', 2: 'szM', 4: 'szL' };
   var SHOWS = [['needs', 'fNeeds'], ['empty', 'fEmpty'], ['growing', 'fGrowing'], ['all', 'fAll']];
@@ -34,6 +34,9 @@
 
   var LOCAL = {
     tab: pickTab, pick: pickPot, pickat: pickAt, back: unpick,
+    potseed: function (v) { sendPotPick(+v, currentPot().ownSeed ? (currentPot().ownFert || 0) : 0); },
+    potfert: function (v) { sendPotPick(currentPot().ownSeed, +v); },
+    potclear: function () { sendPotPick(0, 0); },
     show: function (v) { state.show = v; render(); },
     editpreset: function (id) { state.tab = 'presets'; pickPreset(id); },
     preset: pickPreset, newpreset: newPreset,
@@ -132,7 +135,8 @@
     nSeeds: '{0} seeds',
     keepN: 'keep {0}',
     plantNote: 'Plants the first seed on the list that you have more of than you keep.',
-    noSaveYet: 'Save the game once to pick presets per pot.',
+    plantNoteOwn: 'This pot plants this seed after harvest.',
+    noSaveYet: 'Save the game once to pick a seed per pot.',
     confirm: 'Sure?',
     newPreset: 'New preset',
     name: 'Name',
@@ -149,6 +153,7 @@
     tierCap: '{0}-slot pots',
     keep: 'keep',
     tooBig: 'Too big for this pot',
+    cannotGrow: 'This pot cannot grow it',
     addSeed: '+ Add seed',
     search: 'Search',
     more: '{0} more. Search to narrow the list.',
@@ -275,7 +280,7 @@
   };
 
   var state = {
-    data: { ready: false, note: '' }, isOpen: false, isLive: false, key: '', badge: 0, tab: 'pots', sel: '', show: 'all', potSearch: '',
+    data: { ready: false, note: '' }, isOpen: false, isLive: false, key: '', badge: 0, tab: 'pots', sel: '', show: 'all', potSearch: '', potPickSearch: '',
     presetId: '', draft: null, draftOf: '', pendingNewFrom: null, addCap: 0, addSearch: '', isCropPicking: false, cropSearch: '',
     tierEdit: null, armed: '', isTyping: false, isStale: false
   };
@@ -731,6 +736,9 @@
     } else if (field === 'addsearch') {
       state.addSearch = e.target.value;
       fillSeedAdd();
+    } else if (field === 'potpicksearch') {
+      state.potPickSearch = e.target.value;
+      fillPotPickList();
     } else if (field === 'cropsearch') {
       state.cropSearch = e.target.value;
       fillCropAdd();
@@ -779,6 +787,19 @@
   function pots() { return state.data.pots || []; }
 
   function potById(id) { return find(pots(), function (p) { return p.id === id; }); }
+
+  // 侧栏当前打开的种植盆；id 在 JSON 里是字符串，点击参数也可能是数字。
+  function currentPot() {
+    return find(pots(), function (p) { return String(p.id) === String(state.sel); }) || {};
+  }
+
+  // 为这个盆记下种子和肥料，或清掉以回到房间预设。未存档的游戏不发命令。
+  // 用 send 而不是 sendAction：种子和肥料是两枚芯片，连点不能被 busy 锁吃掉第二次。
+  function sendPotPick(seed, fert) {
+    if (!state.data.saved) return;
+
+    send('potpick|' + state.sel + '|' + seed + '|' + fert);
+  }
 
   function find(list, test) {
     for (var i = 0; i < list.length; i++) {
@@ -1321,6 +1342,8 @@
 
   // The pot's preset order for its size, with what the player owns and the seed the next planting will use.
   function nextPlantingList(pot, kind) {
+    if (pot.from === 'pick') return nextOwnPlanting(pot, kind);
+
     var preset = presetById(pot.preset);
     var steps = preset ? (preset.seeds || {})[kind.cap] || [] : [];
     var box = el('div');
@@ -1347,28 +1370,118 @@
     return box;
   }
 
-  // The pot's preset, where it comes from, and a pick of its own.
+  // 有独立选择时，「下次种植」只显示这一种子：太大、种不活、不够都标出来。
+  function nextOwnPlanting(pot, kind) {
+    var box = el('div');
+    var seed, crop, each, have, isUnsuitable, isNext, isOut, detail;
+
+    if (!pot.ownSeed) {
+      box.appendChild(el('div', 'fh-dim', say('nextNone')));
+
+      return box;
+    }
+
+    seed = seedOf(pot.ownSeed);
+    crop = cropOfSeed(pot.ownSeed);
+    each = perPot(pot.ownSeed, kind.cap);
+    have = owned(pot.ownSeed);
+    isUnsuitable = (pot.unsuitable || []).indexOf(seed.plant) >= 0;
+    isNext = !!pot.next;
+    isOut = !each || isUnsuitable || have < each;
+    detail = !each ? say('tooBig') : isUnsuitable ? say('cannotGrow') : sayN('nSeeds', have);
+
+    box.appendChild(put(el('div', 'fh-nrow' + (isNext ? ' fh-next' : isOut ? ' fh-out' : '')), el('span', 'fh-ordn', '1'), icon(seed, 'fh-i22'),
+      put(el('span', 'fh-grow'), text(crop.name + ' ')),
+      isNext ? badge(say('nextBadge'), 'fh-p-good') : null, el('span', isOut ? 'fh-red' : 'fh-dim', detail)));
+    box.appendChild(el('div', 'fh-note', say('plantNoteOwn')));
+
+    return box;
+  }
+
+  // 这个种植盆跟房间走，或自己选种子和肥料。点芯片立刻发给插件。
   function presetPick(pot) {
+    var kind = kindOf(pot.kind);
+    var isPick = pot.from === 'pick';
     var preset = presetById(pot.preset);
-    var source = put(el('div', 'fh-row2'), el('b', '', preset ? preset.name : say('none')), preset ? el('span', 'fh-dim', say(FROM_WORD[pot.from] || 'fromAll')) : null);
+    var title = isPick
+      ? cropOfSeed(pot.ownSeed).name + ' \u00b7 ' + (pot.ownFert ? fertOf(pot.ownFert).name : say('noFert'))
+      : (preset ? preset.name : say('none'));
+    var sub = isPick ? say('fromPot') : (preset ? say(FROM_WORD[pot.from] || 'fromAll') : null);
+    var source = put(el('div', 'fh-row2'), el('b', '', title), sub ? el('span', 'fh-dim', sub) : null);
+    var box = el('div');
     var pick = el('div', 'fh-chips');
-    var isOwn = pot.from === 'pot';
+    var ferts = el('div', 'fh-chips');
+    var allFits = potSeedChoices(pot, kind, '');
+    var seeds = potSeedChoices(pot, kind, state.potPickSearch);
 
-    pick.appendChild(chip(say('useDefault'), 'assign', '|' + pot.id, !isOwn));
-    presets().forEach(function (p) { pick.appendChild(chip(p.name, 'assign', p.id + '|' + pot.id, isOwn && p.id === pot.preset)); });
+    pick.appendChild(chip(say('useDefault'), 'potclear', null, !isPick));
 
-    if (!state.data.saved) pick.querySelectorAll('[data-act]').forEach(function (node) { node.disabled = true; });
+    if (allFits.length > MAX_ADD) {
+      put(box, source, pick, picker('potpicksearch', state.potPickSearch, 'potpicklist'));
+      fillPotPickList();
+    } else {
+      seeds.forEach(function (s) {
+        pick.appendChild(chip(cropOfSeed(s.id).name, 'potseed', s.id, s.id === pot.ownSeed, owned(s.id), s));
+      });
+      put(box, source, pick);
+    }
 
-    return put(el('div'), source, pick, state.data.saved ? null : el('div', 'fh-note', say('noSaveYet')));
+    if (isPick) {
+      ferts.appendChild(chip(say('noFert'), 'potfert', 0, !pot.ownFert));
+      cat.fertList.forEach(function (f) { ferts.appendChild(chip(f.name, 'potfert', f.id, pot.ownFert === f.id, owned(f.id), f)); });
+      box.appendChild(ferts);
+    }
+
+    if (!state.data.saved) {
+      box.querySelectorAll('[data-act]').forEach(function (node) { node.disabled = true; });
+      box.appendChild(el('div', 'fh-note', say('noSaveYet')));
+    }
+
+    return box;
+  }
+
+  // 能装进这个盆的种子：无搜索只列出拥有的（当前选择即使为 0 也留下），有搜索按名字。
+  function potSeedChoices(pot, kind, query) {
+    var q = String(query || '').trim().toLowerCase();
+
+    return cat.seedList.filter(function (s) {
+      if (perPot(s.id, kind.cap) <= 0) return false;
+
+      if (q) return s.name.toLowerCase().indexOf(q) >= 0 || cropOfSeed(s.id).name.toLowerCase().indexOf(q) >= 0;
+
+      return owned(s.id) > 0 || s.id === pot.ownSeed;
+    }).sort(function (a, b) { return owned(b.id) - owned(a.id) || byName(a, b); });
+  }
+
+  // 种子超过 MAX_ADD 时，搜索框下列出过滤后的芯片；无搜索只显示拥有的。
+  function fillPotPickList() {
+    var list = ui.potpicklist;
+    var pot = currentPot();
+    var kind = kindOf(pot.kind);
+    var found;
+
+    if (!list || !list.parentNode) return;
+
+    found = potSeedChoices(pot, kind, state.potPickSearch);
+    list.textContent = '';
+    found.slice(0, MAX_ADD).forEach(function (s) {
+      list.appendChild(chip(cropOfSeed(s.id).name, 'potseed', s.id, s.id === pot.ownSeed, owned(s.id), s));
+    });
+
+    if (!found.length) list.appendChild(el('div', 'fh-dim', say('nothingToAdd')));
+    if (found.length > MAX_ADD) list.appendChild(el('div', 'fh-dim', say('more', found.length - MAX_ADD)));
+    if (!state.data.saved) list.querySelectorAll('[data-act]').forEach(function (node) { node.disabled = true; });
   }
 
   // Picking only touches the rows involved and the side beside them; the list is not rebuilt.
   function pickPot(id) {
+    if (state.sel !== id) state.potPickSearch = '';
     state.sel = state.sel === id ? '' : id;
     showPicked();
   }
 
   function pickAt(id) {
+    if (state.sel !== id) state.potPickSearch = '';
     state.sel = id;
     showPicked();
   }

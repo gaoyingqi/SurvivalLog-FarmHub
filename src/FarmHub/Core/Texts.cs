@@ -27,6 +27,7 @@ public static class Texts
     public static readonly Phrase NotEmpty = new("The {0} is not empty.", "{0}不是空的。");
     public static readonly Phrase NoPreset = new("The {0} has no planting preset. Pick one in the Pots tab.", "{0}没有种植预设。请在「种植盆」页选择一个。");
     public static readonly Phrase NoSeedFor = new("No seed left for the {0} (preset {1}).", "{0}没有可用的种子（预设「{1}」）。");
+    public static readonly Phrase NoSeedForPick = new("No seed left for the {0} (picked for this pot).", "{0}没有可用的种子（已为该种植盆单独选择）。");
     public static readonly Counted Fertilizing = new(new("Fertilizing {0} pot.", "正在为 {0} 个种植盆追肥。"), new("Fertilizing {0} pots.", "正在为 {0} 个种植盆追肥。"));
     public static readonly Phrase NoFertCount = new("Pots with no fertilizer left in their preset: {0}.", "预设中没有可用肥料的种植盆：{0} 个。");
     public static readonly Phrase NothingToFertilize = new("No growing pot is waiting for fertilizer.", "没有等待追肥的生长中种植盆。");

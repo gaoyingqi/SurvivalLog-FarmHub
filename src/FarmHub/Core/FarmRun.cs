@@ -77,8 +77,7 @@ public static class FarmRun
         {
             if (!CanFertilize(pot) || (onlyPots != null && !onlyPots.Contains(pot.Id)) || !world.Catalog.Kinds.TryGetValue(pot.KindId, out var kind)) continue;
 
-            var preset = book.PresetFor(world.SaveKey, pot);
-            var fertId = preset == null ? 0 : Picks.Fertilizer(pot.PlantId, kind.Capacity, preset, world, reserved);
+            var fertId = Picks.ForFertilizing(pot, kind, book, world, reserved);
 
             if (fertId == 0) noFert++;
             else if (game.Fertilize(pot.Id, fertId)) count++;
@@ -181,15 +180,18 @@ public static class FarmRun
         return true;
     }
 
-    /// <summary>Whether any preset replants on its own.</summary>
-    public static bool HasAutoReplant(PresetBook book)
+    /// <summary>Whether any named preset replants on its own. Wrapper for callers that have no save key.</summary>
+    public static bool HasAutoReplant(PresetBook book) => HasAutoReplant(book, null);
+
+    /// <summary>任一命名预设勾了自动补种，或这个存档里至少有一条盆自己的选择。</summary>
+    public static bool HasAutoReplant(PresetBook book, string? saveKey)
     {
         foreach (var preset in book.Presets)
         {
             if (preset.AutoReplant) return true;
         }
 
-        return false;
+        return book.HasPicks(saveKey);
     }
 
     /// <summary>
@@ -211,11 +213,12 @@ public static class FarmRun
     }
 
     /// <summary>
-    /// The auto pass's own test of a pot, before the pot's seed is picked: it had a crop since the save loaded, its
-    /// preset replants, and it is not waiting out a retry. A pot that was never planted is the player's to plant first.
+    /// 自动补种前对这一盆的判断：本局种过、盆有自己的选择或命名预设勾了补种，且不在失败后的一分钟等待里。从没种过的盆留给玩家先种。
     /// </summary>
     private static bool IsAutoReplanted(FarmWorld world, PresetBook book, Pot pot, double now, IDictionary<long, double> retryAt, CropMemory crops) =>
-        crops.HadCrop(pot.Id) && book.PresetFor(world.SaveKey, pot)?.AutoReplant == true && !(retryAt.TryGetValue(pot.Id, out var at) && now < at);
+        crops.HadCrop(pot.Id)
+        && (book.PickFor(world.SaveKey, pot.Id) != null || book.PresetFor(world.SaveKey, pot)?.AutoReplant == true)
+        && !(retryAt.TryGetValue(pot.Id, out var at) && now < at);
 
     /// <summary>The chore a pot needs first, or null when it needs none.</summary>
     public static TendAction? NeededChore(Pot pot) => pot switch
@@ -249,13 +252,16 @@ public static class FarmRun
 
         if (!CanPlant(pot)) return new FarmOutcome.NotEmpty(name);
 
-        var preset = book.PresetFor(world.SaveKey, pot);
+        // 有盆自己的选择就用它；种不了时不要报「没有预设」，空 Preset 名表示 pick。
+        var choice = Picks.ForPlanting(pot, kind, book, world, new Dictionary<int, int>());
 
-        if (preset == null) return new FarmOutcome.NoPreset(name);
+        if (choice == null)
+        {
+            if (book.PickFor(world.SaveKey, pot.Id) != null) return new FarmOutcome.NoSeedFor(name, "");
+            if (book.PresetFor(world.SaveKey, pot) is not { } preset) return new FarmOutcome.NoPreset(name);
 
-        var choice = Picks.Seed(pot, kind, preset, world, new Dictionary<int, int>());
-
-        if (choice == null) return new FarmOutcome.NoSeedFor(name, preset.Name);
+            return new FarmOutcome.NoSeedFor(name, preset.Name);
+        }
 
         return Plant(game, pot, choice) ? new FarmOutcome.PlantedOne(name, world.Catalog.CropName(choice.PlantId)) : new FarmOutcome.Refused(name);
     }
@@ -269,8 +275,7 @@ public static class FarmRun
         {
             if (!CanPlant(pot) || !world.Catalog.Kinds.TryGetValue(pot.KindId, out var kind) || !isWanted(pot)) continue;
 
-            var preset = book.PresetFor(world.SaveKey, pot);
-            var choice = preset == null ? null : Picks.Seed(pot, kind, preset, world, reserved);
+            var choice = Picks.ForPlanting(pot, kind, book, world, reserved);
 
             if (choice == null)
             {

@@ -328,4 +328,51 @@ public class FarmRunTests
         Assert.Equal("Can't manage the farm right now: you are away from home.", Say(FarmRun.Plant(game, WheatEverywhere(), null)));
         Assert.Empty(game.Planted);
     }
+
+    [Fact]
+    public void Planting_one_picked_pot_uses_its_seed_and_says_so_when_none_is_left()
+    {
+        var game = new FakeGame { Stock = { [TomatoSeed] = 2, [WheatSeed] = 9 } };
+        var book = WheatEverywhere().SetPick("slot-1", 1, new PotPick(TomatoSeed, 0));
+
+        game.Pots.Add(P(1));
+
+        Assert.Equal("Planting Tomato in the Small Planter.", Say(FarmRun.Plant(game, book, new long[] { 1 })));
+        Assert.Equal(TomatoSeed, game.Planted.Single().SeedId);
+
+        // FakeGame.Plant 会把盆标成 pending，空掉才能再测「种子用尽」。
+        game.Pots[0] = P(1);
+        game.Stock[TomatoSeed] = 0;
+
+        Assert.Equal("No seed left for the Small Planter (picked for this pot).", Say(FarmRun.Plant(game, book, new long[] { 1 })));
+    }
+
+    [Fact]
+    public void Auto_replant_plants_a_picked_pot_even_when_the_preset_does_not_ask()
+    {
+        var game = new FakeGame { Stock = { [TomatoSeed] = 2, [WheatSeed] = 9 } };
+        var book = WheatEverywhere().SetPick("slot-1", 1, new PotPick(TomatoSeed, 0));
+        var retryAt = new Dictionary<long, double>();
+
+        game.Pots.Add(P(1));
+
+        Assert.True(FarmRun.HasAutoReplant(book, "slot-1"));
+        Assert.False(FarmRun.HasAutoReplant(book, "slot-2"));
+        Assert.False(FarmRun.HasAutoReplant(WheatEverywhere()));
+        Assert.True(FarmRun.HasAutoWork(game.World, book, 0, retryAt, Grown(game), isKeepingRobotsStocked: false));
+        Assert.Equal("Auto replant: planting 1 pot.", Say(FarmRun.Auto(game, book, 0, retryAt, Grown(game), isKeepingRobotsStocked: false)));
+        Assert.Equal(TomatoSeed, game.Planted.Single().SeedId);
+    }
+
+    [Fact]
+    public void Fertilize_uses_a_pot_pick_and_does_not_fall_back_to_the_preset()
+    {
+        var game = new FakeGame { Stock = { [Super] = 4, [Basic] = 9 } };
+        var book = WheatEverywhere().SetPick("slot-1", 1, new PotPick(WheatSeed, Super));
+
+        game.Pots.Add(P(1, state: PotState.Growing, plant: Wheat));
+
+        Assert.Equal("Fertilizing 1 pot.", Say(FarmRun.Fertilize(game, book, null)));
+        Assert.Equal(new[] { (1L, Super) }, game.Fertilized);
+    }
 }

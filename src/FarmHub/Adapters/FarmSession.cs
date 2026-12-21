@@ -565,7 +565,8 @@ internal sealed class FarmSession
 
         var book = Book();
 
-        if (world.Robots.Count == 0 && !FarmRun.HasAutoReplant(book)) return;
+        // 没机器人时，这个存档有盆自己的选择也要跑自动补种，不能只看命名预设。
+        if (world.Robots.Count == 0 && !FarmRun.HasAutoReplant(book, world.SaveKey)) return;
 
         Picks.NoteFollowing(world, book, _filled);
 

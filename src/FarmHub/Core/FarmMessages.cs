@@ -17,7 +17,9 @@ public static class FarmMessages
         FarmOutcome.NothingToPlant => Texts.NothingToPlant.Pick(isChinese),
         FarmOutcome.NotEmpty notEmpty => Texts.NotEmpty.Say(isChinese, notEmpty.Pot),
         FarmOutcome.NoPreset none => Texts.NoPreset.Say(isChinese, none.Pot),
-        FarmOutcome.NoSeedFor noSeed => Texts.NoSeedFor.Say(isChinese, noSeed.Pot, noSeed.Preset),
+        FarmOutcome.NoSeedFor noSeed => string.IsNullOrEmpty(noSeed.Preset)
+            ? Texts.NoSeedForPick.Say(isChinese, noSeed.Pot)
+            : Texts.NoSeedFor.Say(isChinese, noSeed.Pot, noSeed.Preset),
         FarmOutcome.Fertilizing fertilizing => Batch(Texts.Fertilizing, fertilizing.Count, Texts.NoFertCount, fertilizing.NoFert, fertilizing.RefusedCount, isChinese),
         FarmOutcome.NothingToFertilize => Texts.NothingToFertilize.Pick(isChinese),
         FarmOutcome.Tending tending => Texts.Tending.Say(isChinese, tending.Pot, Texts.ChoreName(tending.Action).Pick(isChinese)),

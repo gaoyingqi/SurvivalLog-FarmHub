@@ -96,7 +96,8 @@ internal sealed class FakeGame : IFarmGame
     public static PresetBook Book(params FarmPreset[] presets) => new(
         presets,
         new Dictionary<string, string> { [PresetBook.AllUse] = presets[0].Id },
-        new Dictionary<string, IReadOnlyDictionary<long, string>>());
+        new Dictionary<string, IReadOnlyDictionary<long, string>>(),
+        new Dictionary<string, IReadOnlyDictionary<long, PotPick>>());
 
     public FarmWorld World => new(
         Catalog, Pots.ToList(), Robots.ToList(), new Dictionary<int, int>(Stock),

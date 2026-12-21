@@ -23,7 +23,7 @@ public static class Warmup
             new Dictionary<int, IReadOnlyList<SeedStep>> { [2] = new[] { new SeedStep(WheatSeed, 0) } },
             new[] { Compost }, new[] { new CropFertilizer(Wheat, new[] { Compost }, WhenOut.PresetOrder) },
             SkipUnsuitable: true, Fertilize: true, AutoReplant: true);
-        var book = new PresetBook(new[] { preset }, new Dictionary<string, string> { [PresetBook.AllUse] = preset.Id }, new Dictionary<string, IReadOnlyDictionary<long, string>>());
+        var book = new PresetBook(new[] { preset }, new Dictionary<string, string> { [PresetBook.AllUse] = preset.Id }, new Dictionary<string, IReadOnlyDictionary<long, string>>(), new Dictionary<string, IReadOnlyDictionary<long, PotPick>>());
         var game = new Home(world);
         var settings = new ViewSettings("Shift+G", 12, IsKeepingRobotsStocked: true);
         var views = new ViewCache();

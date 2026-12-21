@@ -28,6 +28,7 @@ public static class PresetJson
 
         var uses = new Dictionary<string, string>();
         var overrides = new Dictionary<string, IReadOnlyDictionary<long, string>>();
+        var potPicks = new Dictionary<string, IReadOnlyDictionary<long, PotPick>>();
 
         if (root["uses"] is JsonObject useNodes)
         {
@@ -45,10 +46,34 @@ public static class PresetJson
             }
         }
 
+        // 按存档读每盆的种子和肥料；seed 非正数的条目丢掉，旧文件没有 picks 则保持空表。
+        if (root["picks"] is JsonObject pickSaves)
+        {
+            foreach (var (save, pots) in pickSaves)
+            {
+                if (pots is not JsonObject potObject) continue;
+
+                var read = new Dictionary<long, PotPick>();
+
+                foreach (var (key, value) in potObject)
+                {
+                    if (!long.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var potId)) continue;
+
+                    var seed = value is JsonObject obj ? Int(obj["seed"]) : Int(value);
+                    var fert = value is JsonObject obj2 ? Int(obj2["fert"]) ?? 0 : 0;
+
+                    if (seed is > 0) read[potId] = new PotPick(seed.Value, fert < 0 ? 0 : fert);
+                }
+
+                if (read.Count > 0) potPicks[save] = read;
+            }
+        }
+
         return new PresetBook(
             presets.OfType<JsonObject>().Select(ReadPreset).Where(preset => preset.Id.Length > 0).ToList(),
             uses,
-            overrides);
+            overrides,
+            potPicks);
     }
 
     public static string WriteBook(PresetBook book)
@@ -76,6 +101,24 @@ public static class PresetJson
                 json.WriteStartObject(save);
 
                 foreach (var (pot, id) in pots.OrderBy(pair => pair.Key)) json.WriteString(pot.ToString(CultureInfo.InvariantCulture), id);
+
+                json.WriteEndObject();
+            }
+
+            json.WriteEndObject();
+            json.WriteStartObject("picks");
+
+            foreach (var (save, pots) in book.PotPicks.Where(save => save.Value.Count > 0).OrderBy(save => save.Key, StringComparer.Ordinal))
+            {
+                json.WriteStartObject(save);
+
+                foreach (var (pot, pick) in pots.OrderBy(pair => pair.Key))
+                {
+                    json.WriteStartObject(pot.ToString(CultureInfo.InvariantCulture));
+                    json.WriteNumber("seed", pick.SeedId);
+                    json.WriteNumber("fert", pick.FertId);
+                    json.WriteEndObject();
+                }
 
                 json.WriteEndObject();
             }

@@ -68,6 +68,51 @@ public class PresetBookTests
         Assert.Equal("p2", read.OverrideFor("slot-1", -3));
     }
 
+    [Fact]
+    public void A_pot_pick_is_kept_per_save_and_beats_a_named_override()
+    {
+        var book = Book(A, B)
+            .Assign("slot-1", new long[] { 5 }, "p2")
+            .SetPick("slot-1", 5, new PotPick(WheatSeed, Super));
+
+        Assert.Equal(new PotPick(WheatSeed, Super), book.PickFor("slot-1", 5));
+        Assert.Null(book.OverrideFor("slot-1", 5));
+        Assert.Null(book.PickFor("slot-2", 5));
+        Assert.True(book.HasPicks("slot-1"));
+        Assert.False(book.HasPicks("slot-2"));
+        Assert.False(book.HasPicks(null));
+    }
+
+    [Fact]
+    public void Clearing_a_pick_and_assigning_a_preset_forget_each_other()
+    {
+        var picked = Book(A, B).SetPick("slot-1", 5, new PotPick(WheatSeed, 0));
+        var cleared = picked.SetPick("slot-1", 5, null);
+        var assigned = picked.Assign("slot-1", new long[] { 5 }, "p2");
+
+        Assert.Null(cleared.PickFor("slot-1", 5));
+        Assert.Null(cleared.OverrideFor("slot-1", 5));
+        Assert.Null(assigned.PickFor("slot-1", 5));
+        Assert.Equal("p2", assigned.OverrideFor("slot-1", 5));
+    }
+
+    [Fact]
+    public void The_preset_file_reads_picks_and_drops_a_pick_with_no_seed()
+    {
+        var book = Book(A).SetPick("slot-1", 5, new PotPick(WheatSeed, Super));
+        var read = PresetJson.ReadBook(PresetJson.WriteBook(book));
+        var old = PresetJson.ReadBook("{\"version\":1,\"presets\":[{\"id\":\"p1\",\"name\":\"My farm\"}],\"uses\":{\"all\":\"p1\"}}");
+        var bad = PresetJson.ReadBook("{\"version\":1,\"presets\":[{\"id\":\"p1\",\"name\":\"A\"}],\"uses\":{\"all\":\"p1\"},\"picks\":{\"slot-1\":{\"5\":{\"seed\":0,\"fert\":1},\"6\":{\"seed\":200}}}}");
+
+        Assert.NotNull(read);
+        Assert.Equal(PresetJson.WriteBook(book), PresetJson.WriteBook(read!));
+        Assert.Equal(new PotPick(WheatSeed, Super), read.PickFor("slot-1", 5));
+        Assert.NotNull(old);
+        Assert.False(old!.HasPicks("slot-1"));
+        Assert.Null(bad!.PickFor("slot-1", 5));
+        Assert.Equal(new PotPick(WheatSeed, 0), bad.PickFor("slot-1", 6));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]

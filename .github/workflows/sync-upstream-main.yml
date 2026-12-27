@@ -1,0 +1,76 @@
+# Keep this fork's main in sync with AnExiledDev/SurvivalLog-FarmHub.
+# Own work stays on feature branches; this job only updates main.
+#
+# GitHub disables scheduled workflows on public forks until Actions is
+# enabled for the repository. After pushing this file to main, open the
+# Actions tab and enable workflows if prompted.
+
+name: Sync upstream main
+
+on:
+  schedule:
+    # 02:00 UTC = 10:00 China Standard Time
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Update main from upstream
+    if: github.repository == 'gaoyingqi/SurvivalLog-FarmHub'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out fork main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Pull upstream main and push to this fork
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/AnExiledDev/SurvivalLog-FarmHub.git
+          git fetch origin main
+          git fetch upstream main
+
+          origin_sha="$(git rev-parse origin/main)"
+          upstream_sha="$(git rev-parse upstream/main)"
+          echo "fork main:     $origin_sha"
+          echo "upstream main: $upstream_sha"
+
+          if [ "$origin_sha" = "$upstream_sha" ]; then
+            echo "Fork main already matches upstream main."
+            exit 0
+          fi
+
+          git checkout -B main origin/main
+
+          if git merge-base --is-ancestor "$origin_sha" "$upstream_sha"; then
+            git merge --ff-only upstream/main
+            git push origin main
+            echo "Fast-forwarded fork main to $upstream_sha"
+            exit 0
+          fi
+
+          echo "Fork main is not a fast-forward of upstream main."
+          echo "This is expected after this workflow file was added to main."
+          echo "Merging upstream/main so the sync workflow stays in place."
+
+          if git merge --no-edit upstream/main; then
+            git push origin main
+            echo "Merged upstream main into fork main."
+          else
+            echo "::error::Merge conflict while syncing upstream main. Keep unique work off main."
+            git merge --abort || true
+            exit 1
+          fi

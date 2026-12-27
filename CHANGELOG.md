@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.19
+
+- Now in Korean, Japanese, Russian and French too. These are machine translations. They need Exiled's Toolkit 0.47.0 or later.
+- In English, the panel says "Enough" where it said "OK", and "Hotkeys" where it said "Keys".
+
+## 0.5.18
+
+- Made for Survival Log 1.2.24806.
+- Works with the Grow Rack from Hydroponics Expanded 0.2.0. A rack stays in the window after you upgrade it, with its new number of spaces.
+
 ## 0.5.17
 
 - Made for Survival Log 1.2.24510. Needs Exiled's Toolkit 0.38.0 or newer.
